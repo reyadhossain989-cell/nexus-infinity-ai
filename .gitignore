@@ -1,0 +1,7 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.env
+nexus_data.json
+.streamlit/secrets.toml
