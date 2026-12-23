@@ -187,7 +187,11 @@ with st.sidebar:
         secret_key = st.secrets.get("GEMINI_API_KEY", "")
     except Exception:
         pass
-    api_key = typed_key.strip() or os.getenv("GEMINI_API_KEY", "") or secret_key
+    api_key = (
+        typed_key.strip()
+        or os.getenv("GEMINI_API_KEY", "").strip()
+        or str(secret_key).strip()
+    )
     mode = st.radio("কাজের ধরন", list(MODES))
     tone = st.selectbox("Tone", ["Friendly", "Formal", "Funny", "Short"]) if "Rewrite" in mode else ""
     web = st.toggle("🌐 Web search", help="চালু থাকলে নোট, টাস্ক ও মেমোরি সেভ হবে না।")
