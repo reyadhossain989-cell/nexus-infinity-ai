@@ -9,35 +9,12 @@ from google import genai
 from google.genai import types
 
 from i18n import LANGUAGES, TRANSLATIONS, detect_language
+from styles import PREMIUM_CSS, hero_html, thinking_html, user_message_html
 
 load_dotenv()
 
-st.set_page_config(page_title="Nexus Infinity AI", page_icon="⚡", layout="centered")
-
-st.markdown(
-    """
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;700&family=Noto+Sans+Arabic:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&family=Noto+Sans+Tamil:wght@400;600&family=Unbounded:wght@600&display=swap');
-.stMarkdown, .stChatInput textarea, .stButton button {
-    font-family: 'Hind Siliguri', 'Noto Sans Devanagari', 'Noto Sans Tamil', 'Noto Sans Arabic', sans-serif;
-}
-.block-container { max-width: 820px; padding-top: 4rem; }
-.hero { text-align: center; padding: 1rem 0 1rem; }
-.hero h1 {
-    font-family: 'Unbounded', sans-serif; font-size: clamp(1.5rem, 5vw, 2.4rem);
-    background: linear-gradient(90deg, #7c5cff, #00b8d9);
-    -webkit-background-clip: text; background-clip: text; color: transparent;
-}
-.hero p { opacity: .75; margin: 0; }
-[data-testid="stChatMessage"] {
-    border: 1px solid rgba(124, 92, 255, .22); border-radius: 18px; padding: 1rem;
-}
-.stButton button { border-radius: 14px; min-height: 3.2rem; border-color: rgba(124, 92, 255, .4); }
-.stButton button:hover { border-color: #7c5cff; background: rgba(124, 92, 255, .10); }
-</style>
-""",
-    unsafe_allow_html=True,
-)
+st.set_page_config(page_title="Nexus Infinity AI", page_icon="✦", layout="centered")
+st.markdown(PREMIUM_CSS, unsafe_allow_html=True)
 
 
 def get_detected_language() -> str:
@@ -176,6 +153,28 @@ def to_parts(message):
     return parts
 
 
+def extract_chunk_text(chunk) -> str:
+    """Extract only visible non-thought text from a streaming Gemini response chunk."""
+    candidates = getattr(chunk, "candidates", None) or []
+    texts: list[str] = []
+    for cand in candidates:
+        content = getattr(cand, "content", None)
+        parts = getattr(content, "parts", None) or []
+        for part in parts:
+            text = getattr(part, "text", None)
+            if text and not getattr(part, "thought", False):
+                texts.append(text)
+    return "".join(texts)
+
+
+def render_streaming_text(placeholder, text: str) -> None:
+    # Avoid injecting HTML inside an unclosed triple-backtick code block
+    if text.count("```") % 2 == 0:
+        placeholder.markdown(f'{text}<span class="nx-cursor"></span>', unsafe_allow_html=True)
+    else:
+        placeholder.markdown(text + " ▍")
+
+
 state = st.session_state
 if "data" not in state:
     state.data = load_data()
@@ -185,6 +184,7 @@ state.setdefault("messages", [])
 state.setdefault("pending", None)
 state.setdefault("lang_choice", "auto")
 state.setdefault("preset", "auto")
+state.setdefault("model_name", MODELS[0])
 
 detected_lang = get_detected_language()
 active_lang = detected_lang if state.lang_choice == "auto" else state.lang_choice
@@ -230,10 +230,9 @@ def get_client(key):
     return genai.Client(api_key=key)
 
 
-subtitle_dir = ' dir="rtl"' if t["rtl"] else ""
+# Hero with Gemini-style glowing orb, active model badge, and shimmer title
 st.markdown(
-    f'<div class="hero"><h1>Nexus Infinity AI</h1>'
-    f"<p{subtitle_dir}>{t['subtitle']}</p></div>",
+    hero_html(t["subtitle"], state.model_name, rtl=t["rtl"]),
     unsafe_allow_html=True,
 )
 
@@ -249,15 +248,6 @@ with lang_col:
         ),
         label_visibility="collapsed",
     )
-
-# Refresh active language if user changed the dropdown on this run
-active_lang = detected_lang if state.lang_choice == "auto" else state.lang_choice
-if active_lang not in TRANSLATIONS:
-    active_lang = "en"
-t = TRANSLATIONS[active_lang]
-if state.preset == "auto" and state.get("last_auto_lang") != active_lang:
-    state.system_prompt = t["default_system_prompt"]
-    state.last_auto_lang = active_lang
 
 with st.sidebar:
     st.header(t["settings_header"])
@@ -287,7 +277,7 @@ with st.sidebar:
         else ""
     )
     web = st.toggle(t["web_label"], help=t["web_help"])
-    model_name = st.selectbox(t["model_label"], MODELS)
+    model_name = st.selectbox(t["model_label"], MODELS, key="model_name")
     thinking = st.select_slider(t["thinking_label"], ["low", "medium", "high"], value="medium")
     st.selectbox(
         t["persona_label"],
@@ -323,8 +313,17 @@ with st.sidebar:
 if not api_key:
     st.info(t["api_key_missing"])
 
-st.audio_input(t["voice_label"], key=f"mic{state.voice_id}")
-st.button(t["voice_send"], on_click=send_voice, disabled=not api_key)
+mic_col, send_col = st.columns([3.4, 1.2], vertical_alignment="bottom")
+with mic_col:
+    st.audio_input(t["voice_label"], key=f"mic{state.voice_id}")
+with send_col:
+    st.button(
+        t["voice_send"],
+        on_click=send_voice,
+        disabled=not api_key,
+        type="primary",
+        width="stretch",
+    )
 
 typed = st.chat_input(
     t["chat_placeholder"],
@@ -349,16 +348,21 @@ if not state.messages and not prompt:
     for col, (label, text) in zip(st.columns(3), t["starters"]):
         col.button(label, on_click=queue_prompt, args=(text,), width="stretch", disabled=not api_key)
 
-AVATARS = {"user": "🧑", "assistant": "⚡"}
 for msg in state.messages:
-    with st.chat_message(msg["role"], avatar=AVATARS[msg["role"]]):
-        st.markdown(msg["content"])
-        for name, _, _ in msg.get("files", []):
-            st.caption(f"📎 {name}")
+    file_names = [name for name, _, _ in msg.get("files", [])]
+    if msg["role"] == "user":
+        st.markdown(user_message_html(msg["content"], file_names), unsafe_allow_html=True)
+    else:
+        with st.chat_message("assistant", avatar=":material/auto_awesome:"):
+            st.markdown(msg["content"])
+            for name in file_names:
+                st.caption(f"📎 {name}")
 
 if prompt and api_key:
-    with st.chat_message("user", avatar=AVATARS["user"]):
-        st.markdown(prompt)
+    st.markdown(
+        user_message_html(prompt, [name for name, _, _ in files]),
+        unsafe_allow_html=True,
+    )
 
     history = state.messages + [{"role": "user", "content": prompt, "files": files}]
     contents = [
@@ -381,17 +385,36 @@ if prompt and api_key:
         tools=tools,
     )
 
-    with st.chat_message("assistant", avatar=AVATARS["assistant"]):
+    with st.chat_message("assistant", avatar=":material/auto_awesome:"):
+        placeholder = st.empty()
+        placeholder.markdown(thinking_html(t["thinking_spinner"]), unsafe_allow_html=True)
         try:
-            with st.spinner(t["thinking_spinner"]):
-                reply = get_client(api_key).models.generate_content(
+            client = get_client(api_key)
+            full_reply = ""
+            stream = client.models.generate_content_stream(
+                model=model_name, contents=contents, config=config
+            )
+            for chunk in stream:
+                piece = extract_chunk_text(chunk)
+                if piece:
+                    full_reply += piece
+                    render_streaming_text(placeholder, full_reply)
+
+            if not full_reply:
+                fallback = client.models.generate_content(
                     model=model_name, contents=contents, config=config
-                ).text
+                )
+                full_reply = extract_chunk_text(fallback) or (fallback.text or "")
+
+            if full_reply:
+                placeholder.markdown(full_reply)
         except Exception as e:
+            placeholder.empty()
             st.error(f"{t['error_prefix']}\n\n{e}")
         else:
-            if reply:
-                state.messages = history + [{"role": "assistant", "content": reply}]
+            if full_reply:
+                state.messages = history + [{"role": "assistant", "content": full_reply}]
                 st.rerun()
             else:
+                placeholder.empty()
                 st.warning(t["empty_reply"])
