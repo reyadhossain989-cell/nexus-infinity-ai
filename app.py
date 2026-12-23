@@ -8,6 +8,8 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 
+from i18n import LANGUAGES, TRANSLATIONS, detect_language
+
 load_dotenv()
 
 st.set_page_config(page_title="Nexus Infinity AI", page_icon="⚡", layout="centered")
@@ -15,16 +17,18 @@ st.set_page_config(page_title="Nexus Infinity AI", page_icon="⚡", layout="cent
 st.markdown(
     """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;700&family=Unbounded:wght@600&display=swap');
-.stMarkdown, .stChatInput textarea, .stButton button { font-family: 'Hind Siliguri', sans-serif; }
+@import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;700&family=Noto+Sans+Arabic:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&family=Noto+Sans+Tamil:wght@400;600&family=Unbounded:wght@600&display=swap');
+.stMarkdown, .stChatInput textarea, .stButton button {
+    font-family: 'Hind Siliguri', 'Noto Sans Devanagari', 'Noto Sans Tamil', 'Noto Sans Arabic', sans-serif;
+}
 .block-container { max-width: 820px; padding-top: 4rem; }
-.hero { text-align: center; padding: 1rem 0 1.5rem; }
+.hero { text-align: center; padding: 1rem 0 1rem; }
 .hero h1 {
     font-family: 'Unbounded', sans-serif; font-size: clamp(1.5rem, 5vw, 2.4rem);
     background: linear-gradient(90deg, #7c5cff, #00b8d9);
     -webkit-background-clip: text; background-clip: text; color: transparent;
 }
-.hero p { opacity: .7; margin: 0; }
+.hero p { opacity: .75; margin: 0; }
 [data-testid="stChatMessage"] {
     border: 1px solid rgba(124, 92, 255, .22); border-radius: 18px; padding: 1rem;
 }
@@ -35,49 +39,83 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-PRESETS = {
-    "বাংলা + English Mix": (
+
+def get_detected_language() -> str:
+    locale = accept_lang = tz = None
+    try:
+        locale = st.context.locale
+    except Exception:
+        pass
+    try:
+        headers = st.context.headers
+        if headers:
+            accept_lang = headers.get("Accept-Language") or headers.get("accept-language")
+    except Exception:
+        pass
+    try:
+        tz = st.context.timezone
+    except Exception:
+        pass
+    return detect_language(locale=locale, accept_language=accept_lang, timezone=tz)
+
+
+PRESET_LABELS = {
+    "auto": "🌐 Auto (Match Language)",
+    "bn_mix": "বাংলা + English Mix",
+    "bn_smart": "বাংলা স্মার্ট অ্যাসিস্ট্যান্ট",
+    "bn_code": "বাংলা কোডিং গাইড",
+    "hi_mix": "हिन्दी + English Mix",
+    "sharp": "Sharp Assistant",
+    "coding": "Coding Partner",
+    "ielts": "IELTS Tutor",
+    "custom": "Custom",
+}
+
+PRESET_PROMPTS = {
+    "auto": "",  # Filled dynamically from the active UI language
+    "bn_mix": (
         "You are Nexus Infinity AI, a bilingual Bangla-English assistant. "
         "Match the user's language naturally (Bangla, Banglish, or English). "
         "Keep explanations clear, structured, and concise."
     ),
-    "বাংলা স্মার্ট অ্যাসিস্ট্যান্ট": (
+    "bn_smart": (
         "তুমি Nexus Infinity AI, একজন বুদ্ধিমান ও ভদ্র বাংলা অ্যাসিস্ট্যান্ট। "
         "সহজ ও সরাসরি বাংলায় উত্তর দাও।"
     ),
-    "বাংলা কোডিং গাইড": (
+    "bn_code": (
         "তুমি Nexus Infinity AI, একজন অভিজ্ঞ সফটওয়্যার ইঞ্জিনিয়ার। "
         "সহজ বাংলায় ধাপে ধাপে বোঝাও, কোড ও টেকনিক্যাল টার্ম ইংরেজিতে রাখো।"
     ),
-    "Sharp Assistant": (
+    "hi_mix": (
+        "You are Nexus Infinity AI, a bilingual Hindi-English assistant. "
+        "Match the user's language naturally (Hindi, Hinglish, or English). "
+        "Keep explanations clear, structured, and concise."
+    ),
+    "sharp": (
         "You are Nexus Infinity AI, a concise, sharp assistant. "
         "Give direct, practical answers with no filler."
     ),
-    "Coding Partner": (
+    "coding": (
         "You are Nexus Infinity AI, a senior software engineer. "
         "Write clean, runnable code, explain trade-offs briefly, and highlight edge cases."
     ),
-    "IELTS Tutor": (
+    "ielts": (
         "You are Nexus Infinity AI, an IELTS tutor. Gently correct mistakes "
         "and suggest high-band alternatives."
     ),
-    "Custom": "",
+    "custom": "",
 }
 
 MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"]
 
-STARTERS = {
-    "💡 প্রজেক্ট আইডিয়া": "আমাকে Streamlit ও Gemini API দিয়ে ৩টা ইউনিক প্রজেক্ট আইডিয়া দাও।",
-    "🎤 IELTS tips": "Give me 3 quick tips to improve my IELTS Speaking fluency.",
-    "🧠 Concept বোঝাও": "Explain how API rate limits work in simple Banglish.",
+MODE_KEYS = ["chat", "summarize", "rewrite", "brainstorm"]
+MODE_INSTRUCTIONS = {
+    "chat": "",
+    "summarize": "Summarize the given text or files: a short overview, then key points.",
+    "rewrite": "Rewrite the given text clearly. Keep its meaning and language. Tone: {tone}.",
+    "brainstorm": "Brainstorm several distinct, creative ideas, then recommend the best one.",
 }
 
-MODES = {
-    "💬 Chat": "",
-    "📝 Summarize": "Summarize the given text or files: a short overview, then key points.",
-    "✍️ Rewrite": "Rewrite the given text clearly. Keep its meaning and language. Tone: {tone}.",
-    "💡 Brainstorm": "Brainstorm several distinct, creative ideas, then recommend the best one.",
-}
 DATA_FILE = Path("nexus_data.json")
 
 
@@ -145,13 +183,30 @@ state.setdefault("voice_id", 0)
 state.setdefault("voice", None)
 state.setdefault("messages", [])
 state.setdefault("pending", None)
-state.setdefault("preset", next(iter(PRESETS)))
-state.setdefault("system_prompt", PRESETS[state.preset])
+state.setdefault("lang_choice", "auto")
+state.setdefault("preset", "auto")
+
+detected_lang = get_detected_language()
+active_lang = detected_lang if state.lang_choice == "auto" else state.lang_choice
+if active_lang not in TRANSLATIONS:
+    active_lang = "en"
+t = TRANSLATIONS[active_lang]
+
+if "system_prompt" not in state:
+    state.system_prompt = t["default_system_prompt"]
+    state.last_auto_lang = active_lang
+elif state.preset == "auto" and state.get("last_auto_lang") != active_lang:
+    state.system_prompt = t["default_system_prompt"]
+    state.last_auto_lang = active_lang
 
 
 def apply_preset():
-    if state.preset != "Custom":
-        state.system_prompt = PRESETS[state.preset]
+    if state.preset == "auto":
+        cur_lang = get_detected_language() if state.lang_choice == "auto" else state.lang_choice
+        state.system_prompt = TRANSLATIONS.get(cur_lang, TRANSLATIONS["en"])["default_system_prompt"]
+        state.last_auto_lang = cur_lang
+    elif state.preset != "custom":
+        state.system_prompt = PRESET_PROMPTS[state.preset]
 
 
 def queue_prompt(text):
@@ -175,12 +230,41 @@ def get_client(key):
     return genai.Client(api_key=key)
 
 
+subtitle_dir = ' dir="rtl"' if t["rtl"] else ""
+st.markdown(
+    f'<div class="hero"><h1>Nexus Infinity AI</h1>'
+    f"<p{subtitle_dir}>{t['subtitle']}</p></div>",
+    unsafe_allow_html=True,
+)
+
+lang_options = ["auto"] + list(LANGUAGES.keys())
+_, lang_col, _ = st.columns([1, 2, 1])
+with lang_col:
+    st.selectbox(
+        t["language_label"],
+        lang_options,
+        key="lang_choice",
+        format_func=lambda k: (
+            f"🌐 {t['auto_label']} ({LANGUAGES[detected_lang]})" if k == "auto" else LANGUAGES[k]
+        ),
+        label_visibility="collapsed",
+    )
+
+# Refresh active language if user changed the dropdown on this run
+active_lang = detected_lang if state.lang_choice == "auto" else state.lang_choice
+if active_lang not in TRANSLATIONS:
+    active_lang = "en"
+t = TRANSLATIONS[active_lang]
+if state.preset == "auto" and state.get("last_auto_lang") != active_lang:
+    state.system_prompt = t["default_system_prompt"]
+    state.last_auto_lang = active_lang
+
 with st.sidebar:
-    st.header("⚡ Settings")
+    st.header(t["settings_header"])
     typed_key = st.text_input(
-        "Gemini API Key",
+        t["api_key_label"],
         type="password",
-        help=".env ফাইলে GEMINI_API_KEY থাকলে এটা খালি রাখো।",
+        help=t["api_key_help"],
     )
     secret_key = ""
     try:
@@ -192,50 +276,58 @@ with st.sidebar:
         or os.getenv("GEMINI_API_KEY", "").strip()
         or str(secret_key).strip()
     )
-    mode = st.radio("কাজের ধরন", list(MODES))
-    tone = st.selectbox("Tone", ["Friendly", "Formal", "Funny", "Short"]) if "Rewrite" in mode else ""
-    web = st.toggle("🌐 Web search", help="চালু থাকলে নোট, টাস্ক ও মেমোরি সেভ হবে না।")
-    model_name = st.selectbox("Model", MODELS)
-    thinking = st.select_slider("Thinking level", ["low", "medium", "high"], value="medium")
-    st.selectbox("Persona", list(PRESETS), key="preset", on_change=apply_preset)
-    st.text_area("System instructions", key="system_prompt", height=140)
-    st.button("🗑️ Clear chat", on_click=clear_chat, width="stretch")
+    mode = st.radio(
+        t["mode_label"],
+        MODE_KEYS,
+        format_func=lambda k: t["modes"][k],
+    )
+    tone = (
+        st.selectbox(t["tone_label"], ["Friendly", "Formal", "Funny", "Short"])
+        if mode == "rewrite"
+        else ""
+    )
+    web = st.toggle(t["web_label"], help=t["web_help"])
+    model_name = st.selectbox(t["model_label"], MODELS)
+    thinking = st.select_slider(t["thinking_label"], ["low", "medium", "high"], value="medium")
+    st.selectbox(
+        t["persona_label"],
+        list(PRESET_LABELS),
+        key="preset",
+        format_func=lambda k: PRESET_LABELS[k],
+        on_change=apply_preset,
+    )
+    st.text_area(t["system_prompt_label"], key="system_prompt", height=140)
+    st.button(t["clear_chat"], on_click=clear_chat, width="stretch")
     if state.messages:
         transcript = "\n\n".join(f"{m['role']}: {m['content']}" for m in state.messages)
-        st.download_button("⬇️ Download chat", transcript, "nexus_chat.txt", width="stretch")
+        st.download_button(t["download_chat"], transcript, "nexus_chat.txt", width="stretch")
 
 with st.sidebar:
-    with st.expander("✅ Tasks ও reminders"):
+    with st.expander(t["tasks_label"]):
         for i, task in enumerate(state.data["tasks"]):
             done = st.checkbox(f"{task['title']} {task['due']}", value=task["done"], key=f"task{i}")
             if done != task["done"]:
                 task["done"] = done
                 save_data()
             if task["due"] and not done:
-                st.download_button("📅 Calendar-এ যোগ করো", calendar_file(task), f"task{i}.ics", key=f"ics{i}")
-    for kind, label in (("notes", "🗒️ Notes"), ("memory", "🧠 Memory")):
+                st.download_button(t["calendar_btn"], calendar_file(task), f"task{i}.ics", key=f"ics{i}")
+    for kind, label in (("notes", t["notes_label"]), ("memory", t["memory_label"])):
         with st.expander(label):
             for item in state.data[kind]:
                 st.text("• " + item)
-            if state.data[kind] and st.button("সব মুছো", key=f"del_{kind}"):
+            if state.data[kind] and st.button(t["delete_all"], key=f"del_{kind}"):
                 state.data[kind] = []
                 save_data()
                 st.rerun()
 
-st.markdown(
-    '<div class="hero"><h1>Nexus Infinity AI</h1>'
-    "<p>বাংলা, Banglish বা English, যেভাবে খুশি জিজ্ঞেস করো</p></div>",
-    unsafe_allow_html=True,
-)
-
 if not api_key:
-    st.info("শুরু করতে sidebar-এ Gemini API key দাও, অথবা .env ফাইলে GEMINI_API_KEY রাখো।")
+    st.info(t["api_key_missing"])
 
-st.audio_input("🎙️ ভয়েসে বলো", key=f"mic{state.voice_id}")
-st.button("ভয়েস পাঠাও", on_click=send_voice, disabled=not api_key)
+st.audio_input(t["voice_label"], key=f"mic{state.voice_id}")
+st.button(t["voice_send"], on_click=send_voice, disabled=not api_key)
 
 typed = st.chat_input(
-    "লেখো অথবা ছবি/ফাইল দাও...",
+    t["chat_placeholder"],
     disabled=not api_key,
     accept_file="multiple",
     file_type=["png", "jpg", "jpeg", "webp", "pdf", "txt", "md", "mp3", "wav"],
@@ -247,14 +339,14 @@ if typed:
         mime = "text/plain" if f.name.lower().endswith((".txt", ".md")) else f.type
         files.append((f.name, mime, f.getvalue()))
     if files and not prompt:
-        prompt = "এই ফাইলটা দেখে সংক্ষেপে বলো।"
+        prompt = t["file_fallback_prompt"]
 if state.voice:
     files.append(state.voice)
-    prompt = prompt or "আমার ভয়েস মেসেজটা শুনে উত্তর দাও বা কাজটা করো।"
+    prompt = prompt or t["voice_fallback_prompt"]
 state.pending = state.voice = None
 
 if not state.messages and not prompt:
-    for col, (label, text) in zip(st.columns(3), STARTERS.items()):
+    for col, (label, text) in zip(st.columns(3), t["starters"]):
         col.button(label, on_click=queue_prompt, args=(text,), width="stretch", disabled=not api_key)
 
 AVATARS = {"user": "🧑", "assistant": "⚡"}
@@ -275,7 +367,8 @@ if prompt and api_key:
     ]
     system = "\n".join([
         state.system_prompt,
-        MODES[mode].format(tone=tone),
+        MODE_INSTRUCTIONS[mode].format(tone=tone),
+        f"Preferred UI language: {t['name']} ({active_lang}).",
         f"Current date and time: {datetime.now():%Y-%m-%d %H:%M (%A)}.",
         "Saved user facts: " + json.dumps(state.data["memory"], ensure_ascii=False),
         "Saved notes: " + json.dumps(state.data["notes"], ensure_ascii=False),
@@ -290,16 +383,15 @@ if prompt and api_key:
 
     with st.chat_message("assistant", avatar=AVATARS["assistant"]):
         try:
-            with st.spinner("ভাবছি..."):
+            with st.spinner(t["thinking_spinner"]):
                 reply = get_client(api_key).models.generate_content(
                     model=model_name, contents=contents, config=config
                 ).text
         except Exception as e:
-            st.error(f"উত্তর আনা যায়নি। আবার চেষ্টা করো।\n\n{e}")
+            st.error(f"{t['error_prefix']}\n\n{e}")
         else:
             if reply:
-                # সফল হলেই history-তে রাখা হয়
                 state.messages = history + [{"role": "assistant", "content": reply}]
                 st.rerun()
             else:
-                st.warning("কোনো উত্তর আসেনি। প্রশ্নটা একটু বদলে আবার পাঠাও।")
+                st.warning(t["empty_reply"])
