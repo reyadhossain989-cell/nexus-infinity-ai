@@ -1,17 +1,18 @@
 # Nexus Infinity AI
 
-Bilingual (বাংলা / Banglish / English) Streamlit AI assistant powered by Gemini (`google-genai`).
+Exclusive multilingual **Multi-AI** assistant with 20 languages, voice & document analysis, and parallel multi-engine collaboration (Fast, Balanced, Deep, and Turbo Race modes).
 
-## Online Deploy (Streamlit Community Cloud — PC chara phone thekei!)
+## One-Time API Setup (Never Asked Again!)
 
-1. Ei repo ta GitHub-e thakle [share.streamlit.io](https://share.streamlit.io)-te giye **Sign in with GitHub** korun.
-2. **Create app** -> ei GitHub repo ta select korun.
-3. **Main file path:** `app.py`
-4. **Deploy** button-e click korun.
-5. App ready hole:
-   - **Option 1 (easy):** App open kore left sidebar-er **Gemini API Key** box-e apnar key paste korun.
-   - **Option 2 (permanent):** Streamlit Cloud dashboard -> **Settings -> Secrets**-e giye eta add korun:
-     ```toml
-     GEMINI_API_KEY = "your_gemini_api_key_here"
-     ```
-6. Google AI Studio (`aistudio.google.com`) theke free Gemini API key pawa jay.
+In **Streamlit Community Cloud** (`share.streamlit.io`) -> your app -> **Settings → Secrets**, paste one or all three keys once:
+
+```toml
+GEMINI_API_KEY = "AIza..."
+OPENAI_API_KEY = "sk-..."
+ANTHROPIC_API_KEY = "sk-ant-..."
+```
+
+Click **Save** and **Reboot** the app.
+- With **1 key**: Nexus runs directly with fast streaming replies.
+- With **2 or 3 keys**: **Nexus Multi-AI** runs all connected engines **in parallel at the same time** on prompts, PDFs, documents, and images — then merges the best insights into one crisp response (or picks the fastest reply in **Turbo Race** mode).
+- The API key boxes stay **hidden** on the main app screen once saved in Secrets.
